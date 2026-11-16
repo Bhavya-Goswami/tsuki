@@ -8,6 +8,8 @@ type WatchedMap = Record<number, number[]>;
 
 interface WatchedContextValue {
   loaded: boolean;
+  /** Raw malId -> episode numbers map, for aggregation (statistics, exports). */
+  map: WatchedMap;
   isWatched: (malId: number, ep: number) => boolean;
   countFor: (malId: number) => number;
   toggle: (malId: number, ep: number) => void;
@@ -19,6 +21,7 @@ interface WatchedContextValue {
 
 const WatchedContext = createContext<WatchedContextValue>({
   loaded: false,
+  map: {},
   isWatched: () => false,
   countFor: () => 0,
   toggle: () => {},
@@ -112,8 +115,8 @@ export function WatchedProvider({ children }: { children: React.ReactNode }) {
   }, [persist]);
 
   const value = useMemo(
-    () => ({ loaded, isWatched, countFor, toggle, mark, markAll, clear, clearAll }),
-    [loaded, isWatched, countFor, toggle, mark, markAll, clear, clearAll]
+    () => ({ loaded, map, isWatched, countFor, toggle, mark, markAll, clear, clearAll }),
+    [loaded, map, isWatched, countFor, toggle, mark, markAll, clear, clearAll]
   );
   return <WatchedContext.Provider value={value}>{children}</WatchedContext.Provider>;
 }

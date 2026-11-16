@@ -171,6 +171,41 @@ function StepperRow({
   );
 }
 
+function NavRow({
+  label,
+  sub,
+  icon,
+  onPress,
+}: {
+  label: string;
+  sub?: string;
+  icon: IconName;
+  onPress: () => void;
+}) {
+  const { colors } = usePrefs();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        haptic('light');
+        onPress();
+      }}
+      style={({ pressed }) => [styles.row, styles.rowDivider, pressed && { opacity: 0.7 }]}
+    >
+      <View style={[styles.dangerIcon, { backgroundColor: colors.surfaceHi }]}>
+        <Ionicons name={icon} size={14} color={colors.textDim} />
+      </View>
+      <View style={styles.rowText}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {!!sub && <Text style={styles.rowSub}>{sub}</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+    </Pressable>
+  );
+}
+
 function DangerRow({
   icon,
   label,
@@ -442,6 +477,12 @@ export default function SettingsScreen() {
         </Section>
 
         <Section icon="server" title="Data & storage" tint={colors.warning}>
+          <NavRow
+            label="Watch statistics"
+            sub="Episodes, hours and genres tracked on this device"
+            icon="stats-chart"
+            onPress={() => router.push('/stats')}
+          />
           <DangerRow icon="layers-outline" label="Clear caches" sub="Artwork and API responses — lists stay intact" cta="Clear" action={clearCaches} />
           <DangerRow icon="eye-off-outline" label="Reset watched history" sub="Every episode marked watched is forgotten" cta="Reset" action={watched.clearAll} />
           <DangerRow icon="bookmark-outline" label="Clear My List" sub={`Remove all ${myList.items.length} saved titles`} cta="Clear" action={myList.clearAll} />

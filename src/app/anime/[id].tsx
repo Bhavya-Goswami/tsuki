@@ -26,6 +26,7 @@ import { getSeason } from '../../api/anivault';
 import type { Anime, Recommendation } from '../../api/types';
 import { useMyList } from '../../store/mylist';
 import { rememberAnime } from '../../store/detailCache';
+import { rememberAnimeMeta } from '../../store/animeMeta';
 import { useAnimeDetail } from '../../hooks/useAnimeDetail';
 import { useAnimeExtras } from '../../hooks/useAnimeExtras';
 import { normalizeSeason } from '../../hooks/useHomeFeed';
@@ -182,6 +183,7 @@ export default function AnimeDetailScreen() {
   const openDetail = useCallback(
     (a: Anime) => {
       rememberAnime(a);
+      rememberAnimeMeta(a);
       router.push({ pathname: '/anime/[id]', params: { id: String(a.malId) } });
     },
     [router]
