@@ -3,6 +3,12 @@ import { StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'rea
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACCENTS, buildPalette, isValidHex, type Palette, type ThemeId } from '../theme';
 import { setHapticsEnabled } from '../utils/haptics';
+import {
+  DEFAULT_SUBTITLE_LOOK,
+  type SubtitleBackground,
+  type SubtitlePosition,
+  type SubtitleSize,
+} from '../player/subtitles';
 
 const STORAGE_KEY = 'tsuki:prefs:v1';
 
@@ -43,6 +49,11 @@ export interface Prefs {
   qualityCap: 'auto' | '1080' | '720' | '480';
   downloadAudio: 'sub' | 'dub';
   spoilerThumbs: boolean;
+  subSize: SubtitleSize;
+  subBackground: SubtitleBackground;
+  subPosition: SubtitlePosition;
+  /** Seconds; positive shows captions later. */
+  subDelay: number;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -76,6 +87,10 @@ export const DEFAULT_PREFS: Prefs = {
   qualityCap: 'auto',
   downloadAudio: 'sub',
   spoilerThumbs: false,
+  subSize: DEFAULT_SUBTITLE_LOOK.size,
+  subBackground: DEFAULT_SUBTITLE_LOOK.background,
+  subPosition: DEFAULT_SUBTITLE_LOOK.position,
+  subDelay: DEFAULT_SUBTITLE_LOOK.delay,
 };
 
 interface PrefsContextValue {

@@ -7,7 +7,8 @@ import { Image } from 'expo-image';
 import { font, rgba, type Palette } from '../theme';
 import { usePrefs, usePlayerStyles } from '../store/prefs';
 import { haptic } from '../utils/haptics';
-import { cueAt, formatClock, type PlayerEngine, type PlayerSession } from './types';
+import { formatClock, type PlayerEngine, type PlayerSession } from './types';
+import { captionAt, captionMetrics } from './subtitles';
 
 const HIDE_MS = 3800;
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -148,7 +149,15 @@ export function PlayerChrome({
     return null;
   }, [session.intro, session.outro, time]);
 
-  const caption = subsOn ? cueAt(session.subtitleCues, time) : null;
+  const caption = subsOn ? captionAt(session.subtitleCues, time, prefs.subDelay) : null;
+  const captionBox = captionMetrics(
+    { size: prefs.subSize, background: prefs.subBackground, position: prefs.subPosition, delay: prefs.subDelay },
+    {
+      fontSize: landscape ? 19 : 15,
+      lineHeight: landscape ? 26 : 21,
+      bottom: visible ? (landscape ? 116 : 138) : 34,
+    }
+  );
 
   useEffect(() => {
     if (engine.status === 'ready' && !rateApplied.current && prefs.defaultSpeed !== 1) {
@@ -232,9 +241,11 @@ export function PlayerChrome({
       )}
 
       {!!caption && engine.status === 'ready' && (
-        <View style={[styles.captionWrap, { bottom: visible ? (landscape ? 116 : 138) : 34 }]} pointerEvents="none">
-          <View style={styles.captionBox}>
-            <Text style={[styles.captionText, landscape && { fontSize: 19, lineHeight: 26 }]}>{caption}</Text>
+        <View style={[styles.captionWrap, { bottom: captionBox.bottom }]} pointerEvents="none">
+          <View style={[styles.captionBox, { backgroundColor: captionBox.backgroundColor }]}>
+            <Text style={[styles.captionText, { fontSize: captionBox.fontSize, lineHeight: captionBox.lineHeight }]}>
+              {caption}
+            </Text>
           </View>
         </View>
       )}

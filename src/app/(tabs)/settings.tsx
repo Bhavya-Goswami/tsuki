@@ -14,6 +14,7 @@ import { useWatched } from '../../store/watched';
 import { clearAllPositions } from '../../store/positions';
 import { clearDetailCache } from '../../store/detailCache';
 import { haptic } from '../../utils/haptics';
+import { SUB_DELAY_LIMIT, SUB_DELAY_STEP, clampDelay, delayLabel } from '../../player/subtitles';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { GlassButton } from '../../components/GlassButton';
 import { MoonMark } from '../../components/MoonMark';
@@ -108,6 +109,63 @@ function ChoiceRow({
             </Pressable>
           );
         })}
+      </View>
+    </View>
+  );
+}
+
+function StepperRow({
+  label,
+  sub,
+  value,
+  onChange,
+  step,
+  min,
+  max,
+  format,
+  last,
+}: {
+  label: string;
+  sub?: string;
+  value: number;
+  onChange: (v: number) => void;
+  step: number;
+  min: number;
+  max: number;
+  format: (v: number) => string;
+  last?: boolean;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const nudge = (delta: number) => {
+    haptic('select');
+    onChange(Math.min(max, Math.max(min, Number((value + delta).toFixed(1)))));
+  };
+  return (
+    <View style={[styles.choiceRow, !last && styles.rowDivider]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      {!!sub && <Text style={styles.rowSub}>{sub}</Text>}
+      <View style={styles.chips}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${step}s earlier`}
+          disabled={value <= min}
+          onPress={() => nudge(-step)}
+          style={({ pressed }) => [styles.chip, pressed && { opacity: 0.75 }, value <= min && { opacity: 0.4 }]}
+        >
+          <Text style={styles.chipText}>−{step}s</Text>
+        </Pressable>
+        <View style={[styles.chip, styles.chipActive]}>
+          <Text style={[styles.chipText, styles.chipTextActive]}>{format(value)}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${step}s later`}
+          disabled={value >= max}
+          onPress={() => nudge(step)}
+          style={({ pressed }) => [styles.chip, pressed && { opacity: 0.75 }, value >= max && { opacity: 0.4 }]}
+        >
+          <Text style={styles.chipText}>+{step}s</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -314,6 +372,53 @@ export default function SettingsScreen() {
           <ToggleRow label="Auto-skip intros" sub="When skip markers are available" value={prefs.autoSkipIntro} onChange={(v) => set('autoSkipIntro', v)} />
           <ToggleRow label="Auto-skip outros" value={prefs.autoSkipOutro} onChange={(v) => set('autoSkipOutro', v)} />
           <ToggleRow label="Blur episode thumbnails" sub="Hide spoilers until an episode is watched" value={prefs.spoilerThumbs} onChange={(v) => set('spoilerThumbs', v)} last />
+        </Section>
+
+        <Section icon="text" title="Subtitles" tint={colors.violet}>
+          <ChoiceRow
+            label="Size"
+            options={[
+              { value: 'small', label: 'Small' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'large', label: 'Large' },
+              { value: 'xl', label: 'Extra large' },
+            ]}
+            value={prefs.subSize}
+            onChange={(v) => set('subSize', v as Prefs['subSize'])}
+          />
+          <ChoiceRow
+            label="Background"
+            sub="Behind the caption text"
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'soft', label: 'Soft' },
+              { value: 'solid', label: 'Solid' },
+            ]}
+            value={prefs.subBackground}
+            onChange={(v) => set('subBackground', v as Prefs['subBackground'])}
+          />
+          <ChoiceRow
+            label="Position"
+            sub="How far captions sit off the bottom"
+            options={[
+              { value: 'low', label: 'Low' },
+              { value: 'medium', label: 'Middle' },
+              { value: 'high', label: 'High' },
+            ]}
+            value={prefs.subPosition}
+            onChange={(v) => set('subPosition', v as Prefs['subPosition'])}
+          />
+          <StepperRow
+            label="Sync offset"
+            sub="Push captions later or pull them earlier"
+            value={prefs.subDelay}
+            onChange={(v) => set('subDelay', clampDelay(v))}
+            step={SUB_DELAY_STEP}
+            min={-SUB_DELAY_LIMIT}
+            max={SUB_DELAY_LIMIT}
+            format={delayLabel}
+            last
+          />
         </Section>
 
         <Section icon="sparkles" title="Interface" tint={colors.info}>
