@@ -1,9 +1,24 @@
-import { useDeferredValue, useCallback, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { getSeason, searchAnime } from '../../api/anivault';
+import {
+  ANILIST_GENRES,
+  DEFAULT_SEARCH_FILTERS,
+  SEARCH_FORMATS,
+  SEARCH_SEASONS,
+  SEARCH_STATUSES,
+  activeFilterCount,
+  canSearch,
+  toggleFacet,
+  toggleGenre,
+  type SearchFilters,
+  type SearchFormat,
+  type SearchSeason,
+  type SearchStatus,
+} from '../../api/searchQuery';
 import type { Anime, SearchResult } from '../../api/types';
 import { rememberAnime } from '../../store/detailCache';
 import { font, gutter, type Palette } from '../../theme';
@@ -11,6 +26,7 @@ import { usePrefs, useThemedStyles } from '../../store/prefs';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { AnimeCard } from '../../components/AnimeCard';
 import { MoonMark } from '../../components/MoonMark';
+import { haptic } from '../../utils/haptics';
 
 function normalize(r: SearchResult): Anime {
   return {
@@ -28,6 +44,70 @@ function normalize(r: SearchResult): Anime {
   };
 }
 
+const SORT_OPTIONS: { value: SearchFilters['sort']; label: string }[] = [
+  { value: 'SEARCH_MATCH', label: 'Best match' },
+  { value: 'POPULARITY_DESC', label: 'Popular' },
+  { value: 'SCORE_DESC', label: 'Top rated' },
+  { value: 'START_DATE_DESC', label: 'Newest' },
+];
+
+const FORMAT_OPTIONS = SEARCH_FORMATS.map((f) => ({
+  value: f,
+  label: f === 'TV' ? 'TV' : f.charAt(0) + f.slice(1).toLowerCase(),
+}));
+const STATUS_OPTIONS = SEARCH_STATUSES.map((s) => ({
+  value: s,
+  label: s === 'RELEASING' ? 'Airing' : s === 'FINISHED' ? 'Finished' : 'Upcoming',
+}));
+const SEASON_OPTIONS = SEARCH_SEASONS.map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }));
+const YEAR_OPTIONS = Array.from({ length: 12 }, (_, i) => {
+  const year = new Date().getFullYear() - i;
+  return { value: String(year), label: String(year) };
+});
+const GENRE_OPTIONS = ANILIST_GENRES.map((g) => ({ value: g, label: g }));
+
+function ChipRow({
+  label,
+  hint,
+  options,
+  isSelected,
+  onPress,
+}: {
+  label: string;
+  hint?: string;
+  options: { value: string; label: string }[];
+  isSelected: (value: string) => boolean;
+  onPress: (value: string) => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.facet}>
+      <Text style={styles.facetLabel}>{label}</Text>
+      {!!hint && <Text style={styles.facetHint}>{hint}</Text>}
+      <View style={styles.facetChips}>
+        {options.map((option) => {
+          const selected = isSelected(option.value);
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${label}: ${option.label}`}
+              onPress={() => {
+                haptic('select');
+                onPress(option.value);
+              }}
+              style={({ pressed }) => [styles.chip, selected && styles.chipActive, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={[styles.chipText, selected && styles.chipTextActive]}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function SearchScreen() {
   const { colors } = usePrefs();
   const styles = useThemedStyles(makeStyles);
@@ -37,16 +117,21 @@ export default function SearchScreen() {
   const cardW = (contentW - gutter * 2 - 24) / 3;
   const [text, setText] = useState('');
   const deferred = useDeferredValue(text.trim());
-  const q = deferred.length >= 2 ? deferred : '';
+  const [filters, setFilters] = useState<SearchFilters>(DEFAULT_SEARCH_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+  const activeCount = activeFilterCount(filters);
+  // Text needs two characters, but a filter-only browse is valid on its own.
+  const effective = useMemo<SearchFilters>(() => ({ ...filters, query: deferred }), [filters, deferred]);
+  const searchable = canSearch(effective);
   const openDetail = useCallback((a: Anime) => {
     rememberAnime(a);
     router.push({ pathname: '/anime/[id]', params: { id: String(a.malId) } });
   }, [router]);
 
   const query = useQuery({
-    queryKey: ['search', q],
-    queryFn: () => searchAnime(q),
-    enabled: q.length >= 2,
+    queryKey: ['search', effective],
+    queryFn: () => searchAnime(effective.query, effective),
+    enabled: searchable,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -102,7 +187,110 @@ export default function SearchScreen() {
         )}
       </View>
 
-      {q.length < 2 ? (
+      <View style={styles.filterBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortRow}>
+          {SORT_OPTIONS.map((option) => {
+            const selected = filters.sort === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`Sort by ${option.label}`}
+                onPress={() => {
+                  haptic('select');
+                  setFilters((f) => ({ ...f, sort: option.value }));
+                }}
+                style={({ pressed }) => [
+                  styles.sortChip,
+                  selected && styles.sortChipActive,
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                <Text style={[styles.sortText, selected && styles.sortTextActive]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={activeCount > 0 ? `Filters, ${activeCount} applied` : 'Filters'}
+          accessibilityState={{ expanded: showFilters }}
+          onPress={() => {
+            haptic('light');
+            setShowFilters((v) => !v);
+          }}
+          style={({ pressed }) => [
+            styles.filterToggle,
+            activeCount > 0 && styles.filterToggleActive,
+            pressed && { opacity: 0.75 },
+          ]}
+        >
+          <Ionicons name="options-outline" size={15} color={activeCount > 0 ? colors.accentHi : colors.textDim} />
+          <Text style={[styles.filterToggleText, activeCount > 0 && { color: colors.accentHi }]}>
+            {activeCount > 0 ? `Filters · ${activeCount}` : 'Filters'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {showFilters && (
+        <ScrollView style={styles.panel} showsVerticalScrollIndicator={false} contentContainerStyle={styles.panelBody}>
+          <ChipRow
+            label="Type"
+            options={FORMAT_OPTIONS}
+            isSelected={(v) => filters.format === v}
+            onPress={(v) => setFilters((f) => ({ ...f, format: toggleFacet(f.format, v as SearchFormat) }))}
+          />
+          <ChipRow
+            label="Status"
+            options={STATUS_OPTIONS}
+            isSelected={(v) => filters.status === v}
+            onPress={(v) => setFilters((f) => ({ ...f, status: toggleFacet(f.status, v as SearchStatus) }))}
+          />
+          <ChipRow
+            label="Year"
+            options={YEAR_OPTIONS}
+            isSelected={(v) => String(filters.year) === v}
+            onPress={(v) =>
+              setFilters((f) => {
+                const year = Number(v);
+                const next = f.year === year ? null : year;
+                // A season without a year is rejected by AniList, so drop it.
+                return { ...f, year: next, season: next == null ? null : f.season };
+              })
+            }
+          />
+          <ChipRow
+            label="Season"
+            hint={filters.year == null ? 'Pick a year first' : undefined}
+            options={SEASON_OPTIONS}
+            isSelected={(v) => filters.season === v}
+            onPress={(v) => setFilters((f) => ({ ...f, season: toggleFacet(f.season, v as SearchSeason) }))}
+          />
+          <ChipRow
+            label="Genres"
+            options={GENRE_OPTIONS}
+            isSelected={(v) => filters.genres.includes(v)}
+            onPress={(v) => setFilters((f) => toggleGenre(f, v))}
+          />
+          {activeCount > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear all filters"
+              onPress={() => {
+                haptic('light');
+                setFilters((f) => ({ ...DEFAULT_SEARCH_FILTERS, query: f.query }));
+              }}
+              style={({ pressed }) => [styles.resetBtn, pressed && { opacity: 0.75 }]}
+            >
+              <Ionicons name="refresh" size={13} color={colors.textDim} />
+              <Text style={styles.resetText}>Clear filters</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+      )}
+
+      {!searchable ? (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.idle}>
           <View style={styles.idleHero}>
             <MoonMark size={34} dim />
@@ -166,7 +354,9 @@ export default function SearchScreen() {
         <View style={styles.center}>
           <MoonMark size={38} dim />
           <Text style={styles.centerTitle}>No matches</Text>
-          <Text style={styles.centerBody}>Nothing found for “{q}”. Try a different title.</Text>
+          <Text style={styles.centerBody}>
+            Nothing found for {effective.query ? `“${effective.query}”` : 'these filters'}. Try a different search.
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -187,6 +377,128 @@ const makeStyles = (colors: Palette) => ({
   root: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  filterBar: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 14,
+  },
+  sortRow: {
+    gap: 7,
+    paddingHorizontal: gutter,
+    paddingRight: 12,
+  },
+  sortChip: {
+    height: 30,
+    paddingHorizontal: 13,
+    borderRadius: 999,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  sortChipActive: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
+  },
+  sortText: {
+    fontFamily: font.semi,
+    fontSize: 11.5,
+    color: colors.textDim,
+  },
+  sortTextActive: {
+    color: colors.accentHi,
+  },
+  filterToggle: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+    height: 30,
+    paddingHorizontal: 12,
+    marginRight: gutter,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  filterToggleActive: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
+  },
+  filterToggleText: {
+    fontFamily: font.semi,
+    fontSize: 11.5,
+    color: colors.textDim,
+  },
+  panel: {
+    maxHeight: 336,
+    marginHorizontal: gutter,
+    marginBottom: 14,
+    borderRadius: 15,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  panelBody: {
+    padding: 14,
+    gap: 14,
+  },
+  facet: {
+    gap: 7,
+  },
+  facetLabel: {
+    fontFamily: font.semi,
+    fontSize: 11.5,
+    color: colors.textFaint,
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.7,
+  },
+  facetHint: {
+    fontFamily: font.regular,
+    fontSize: 10.5,
+    color: colors.textFaint,
+    marginTop: -3,
+  },
+  facetChips: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: 7,
+  },
+  chip: {
+    height: 28,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    backgroundColor: colors.surfaceHi,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+  },
+  chipActive: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
+  },
+  chipText: {
+    fontFamily: font.semi,
+    fontSize: 11,
+    color: colors.textDim,
+  },
+  chipTextActive: {
+    color: colors.accentHi,
+  },
+  resetBtn: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+    alignSelf: 'flex-start' as const,
+    paddingVertical: 6,
+  },
+  resetText: {
+    fontFamily: font.semi,
+    fontSize: 11.5,
+    color: colors.textDim,
   },
   inputWrap: {
     flexDirection: 'row' as const,

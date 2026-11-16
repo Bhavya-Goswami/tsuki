@@ -4,6 +4,7 @@ import {
   fetchImages,
   fetchImagesBatch,
   fetchSearch,
+  fetchSearchFiltered,
   fetchSeason,
   fetchTopBanners,
   getMedia,
@@ -22,6 +23,7 @@ import {
   getMalEpisodeTotal,
   peekEpisodeChunk,
 } from './mal';
+import { DEFAULT_SEARCH_FILTERS, type SearchFilters } from './searchQuery';
 import type {
   AnimeImages,
   AnimeInfo,
@@ -55,8 +57,9 @@ export function getManyAnimeImages(ids: number[]): Promise<AnimeImages[]> {
   return fetchImagesBatch(ids);
 }
 
-export async function searchAnime(q: string): Promise<SearchResponse> {
-  const results = await fetchSearch(q);
+export async function searchAnime(q: string, filters?: Partial<SearchFilters>): Promise<SearchResponse> {
+  const merged: SearchFilters = { ...DEFAULT_SEARCH_FILTERS, ...filters, query: q };
+  const results = filters ? await fetchSearchFiltered(merged) : await fetchSearch(q);
   return { query: q, count: results.length, source: 'AniList', results };
 }
 

@@ -1,4 +1,10 @@
 import { ApiError, fetchJson } from './http';
+import {
+  DEFAULT_SEARCH_FILTERS,
+  buildSearchVariables,
+  searchQuery,
+  type SearchFilters,
+} from './searchQuery';
 import type {
   AnimeImages,
   AnimeInfo,
@@ -100,20 +106,19 @@ export async function fetchTopBanners(limit: number): Promise<Record<string, str
   return out;
 }
 
-export async function fetchSearch(q: string): Promise<SearchResult[]> {
+/** Text-only search kept for callers that do not surface filters. */
+export function fetchSearch(q: string): Promise<SearchResult[]> {
+  return fetchSearchFiltered({ ...DEFAULT_SEARCH_FILTERS, query: q });
+}
+
+export async function fetchSearchFiltered(filters: SearchFilters): Promise<SearchResult[]> {
   const data = await gql<{
     Page: { media: (RawCard & { id: number })[] };
-  }>(
-    `query Search($q: String) {
-      Page(page: 1, perPage: 20) {
-        media(search: $q, type: ANIME, sort: SEARCH_MATCH, isAdult: false) {
-          id
-          ${CARD_FIELDS}
-        }
-      }
-    }`,
-    { q }
-  );
+  }>(searchQuery(CARD_FIELDS), {
+    page: 1,
+    perPage: 30,
+    ...buildSearchVariables(filters),
+  });
   return data.Page.media
     .filter((m) => m.idMal)
     .map((m) => ({
