@@ -18,6 +18,11 @@ import { PrefsProvider, usePrefs } from '../store/prefs';
 import { MyListProvider } from '../store/mylist';
 import { WatchedProvider } from '../store/watched';
 import { DownloadsProvider } from '../store/downloads';
+import { AppErrorBoundary } from '../components/AppErrorBoundary';
+
+// expo-router wraps this layout in the exported boundary, so a throwing route
+// renders a recovery screen instead of a blank one.
+export { AppErrorBoundary as ErrorBoundary };
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
