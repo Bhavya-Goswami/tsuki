@@ -1,4 +1,4 @@
-import { ApiError, fetchText, sleep } from './http';
+import { ApiError, fetchText } from './http';
 
 /**
  * On-device stream resolver. No companion server: the embed page carries an
@@ -248,23 +248,4 @@ export function pickVariant(variants: HlsVariant[], maxHeight: number): HlsVaria
   const within = usable.filter((v) => v.height > 0 && v.height <= maxHeight);
   if (within.length) return within[0];
   return usable[usable.length - 1];
-}
-
-/** Bulk segment fetches must stay gentle: upstream CDNs 429 on bursts. */
-export function createThrottle(initialGap = 250) {
-  let gap = initialGap;
-  return {
-    async wait() {
-      if (gap > 0) await sleep(gap);
-    },
-    penalize() {
-      gap = Math.min(2500, Math.round(gap * 1.6));
-    },
-    reward() {
-      gap = Math.max(initialGap, Math.round(gap * 0.85));
-    },
-    get gap() {
-      return gap;
-    },
-  };
 }

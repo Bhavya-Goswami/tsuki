@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
-  createThrottle,
   dropResolvedStream,
   listMedia,
   listVariants,
@@ -141,17 +140,6 @@ describe('listMedia', () => {
   test('reports encryption', async () => {
     serve(MEDIA, ENCRYPTED_MEDIA);
     expect((await listMedia(MEDIA)).encrypted).toBe(true);
-  });
-});
-
-describe('createThrottle', () => {
-  test('widens the gap under pressure and respects both bounds', () => {
-    const throttle = createThrottle(250);
-    expect(throttle.gap).toBe(250);
-    for (let i = 0; i < 12; i++) throttle.penalize();
-    expect(throttle.gap).toBe(2500);
-    for (let i = 0; i < 20; i++) throttle.reward();
-    expect(throttle.gap).toBe(250);
   });
 });
 

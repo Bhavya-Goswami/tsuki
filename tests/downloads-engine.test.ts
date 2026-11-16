@@ -88,6 +88,8 @@ class MemoryFs implements DownloadFs {
 
 const routes = new Map<string, string | Uint8Array>();
 const calls: { url: string; headers: Record<string, string> }[] = [];
+let inFlight = 0;
+let peakInFlight = 0;
 const originalFetch = globalThis.fetch;
 
 function serve(url: string, body: string | Uint8Array) {
@@ -110,9 +112,16 @@ function serveEpisode(malId: number, config: Record<string, unknown>) {
 beforeEach(() => {
   routes.clear();
   calls.length = 0;
+  inFlight = 0;
+  peakInFlight = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     calls.push({ url, headers: (init?.headers as Record<string, string>) ?? {} });
+    // A short delay so overlapping segment reads are observable.
+    inFlight += 1;
+    peakInFlight = Math.max(peakInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 5));
+    inFlight -= 1;
     const body = routes.get(url);
     if (body === undefined) return new Response('not found', { status: 404 });
     return new Response(body, { status: 200 });
@@ -249,6 +258,25 @@ describe('runEpisodeDownload', () => {
     serve(SEG1, new Uint8Array());
 
     await expect(run(malId, new MemoryFs()).promise).rejects.toThrow(/empty/i);
+    dropResolvedStream(malId, 1, 'sub');
+  });
+
+  test('reads segments concurrently while writing them in order', async () => {
+    const malId = 9208;
+    const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+    serveEpisode(malId, { src: MASTER_URL });
+    serve(MASTER_URL, RENDITION);
+    serve(MEDIA_URL, `#EXTM3U\n${names.map((n) => `#EXTINF:6.000,\n${n}.ts`).join('\n')}\n#EXT-X-ENDLIST\n`);
+    names.forEach((name, i) => serve(`${CDN}/800/${name}.ts`, Uint8Array.from([i + 1])));
+
+    const fs = new MemoryFs();
+    const result = await run(malId, fs).promise;
+
+    // Serial fetching with a fixed gap was the old behaviour; anything above 1
+    // proves the pipeline overlaps reads, and the cap pins the window size.
+    expect(peakInFlight).toBeGreaterThan(1);
+    expect(peakInFlight).toBeLessThanOrEqual(4);
+    expect(Array.from(fs.bytes(result.file))).toEqual([1, 2, 3, 4, 5, 6]);
     dropResolvedStream(malId, 1, 'sub');
   });
 
