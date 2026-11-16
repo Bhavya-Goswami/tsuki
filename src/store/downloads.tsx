@@ -7,6 +7,8 @@ import { DownloadCancelled, runEpisodeDownload, type DownloadFs } from '../downl
 
 const STORAGE_KEY = 'tsuki:downloads:v1';
 const PREFS_KEY = 'tsuki:download-prefs:v1';
+/** Below this the queue refuses to start rather than burn bandwidth into a full disk. */
+const SPACE_FLOOR = 500 * 1024 * 1024;
 
 export type DownloadStatus = 'queued' | 'running' | 'paused' | 'done' | 'error';
 
@@ -134,8 +136,13 @@ export function DownloadsProvider({ children }: { children: React.ReactNode }) {
       .then(([raw, prefs]) => {
         if (raw) {
           const parsed = JSON.parse(raw) as DownloadItem[];
+          const store = supported ? fs() : null;
           // A run cannot survive a process restart; land it in a resumable state.
-          const restored = parsed.map((it) => (it.status === 'running' ? { ...it, status: 'paused' as const } : it));
+          const restored = parsed
+            .map((it) => (it.status === 'running' ? { ...it, status: 'paused' as const } : it))
+            // Android backup restores this index but never the app-private media, so a
+            // "done" entry can outlive its file. Drop those instead of offering a dead play button.
+            .filter((it) => it.status !== 'done' || !store || (!!it.file && store.sizeOf(it.file) > 0));
           itemsRef.current = restored;
           setItems(restored);
         }
@@ -156,6 +163,13 @@ export function DownloadsProvider({ children }: { children: React.ReactNode }) {
     const next = itemsRef.current.find((it) => it.status === 'queued');
     const store = fs();
     if (!next || !store) return;
+    // Fail the item visibly rather than dying mid-write on a full disk; patching
+    // re-runs this effect, which advances to the next queued item.
+    const free = availableDiskSpace();
+    if (free > 0 && free < SPACE_FLOOR) {
+      patch(next.id, { status: 'error', error: 'Not enough free space to keep downloading.' });
+      return;
+    }
     running.current = true;
     const controller = new AbortController();
     controllers.current.set(next.id, controller);
@@ -179,6 +193,8 @@ export function DownloadsProvider({ children }: { children: React.ReactNode }) {
           patch(next.id, { done: p.done, total: p.total, bytes: p.bytes, height: p.height, variantUrl: p.variantUrl });
         },
       });
+      // The index should never claim a file the filesystem does not have.
+      if (store.sizeOf(result.file) <= 0) throw new Error('The saved file could not be verified on disk.');
       patch(next.id, {
         status: 'done',
         done: result.segments,
