@@ -37,7 +37,15 @@ function NativeStage({ uri, headers, offline, fatalError, session }: Props) {
   });
 
   const source = useMemo(
-    () => (uri ? { uri, headers: offline ? undefined : headers, contentType: offline ? undefined : ('hls' as const) } : null),
+    () =>
+      uri
+        ? {
+            uri,
+            headers: offline ? undefined : headers,
+            // Saved files play through a local HLS playlist; a raw .ts fallback stays progressive.
+            contentType: offline && !uri.endsWith('.m3u8') ? undefined : ('hls' as const),
+          }
+        : null,
     [uri, headers, offline]
   );
 

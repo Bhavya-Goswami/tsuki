@@ -17,7 +17,7 @@ export interface EpisodeDownloadState {
 export function useEpisodeActions(anime: Anime | null, notify?: (msg: string) => void) {
   const router = useRouter();
   const { prefs } = usePrefs();
-  const { supported, enqueue, get, pause, resume, retry } = useDownloads();
+  const { supported, backgroundDownloads, enqueue, get, pause, resume, retry } = useDownloads();
 
   const play = useCallback(
     (episode: number, offline = false) => {
@@ -33,7 +33,7 @@ export function useEpisodeActions(anime: Anime | null, notify?: (msg: string) =>
   const downloadState = useCallback(
     (episode: number): EpisodeDownloadState => {
       if (!supported) return { label: 'App only', icon: 'phone-portrait-outline', busy: false };
-      const item = anime ? get(anime.malId, episode) : null;
+      const item = anime ? get(anime.malId, episode, prefs.downloadAudio) : null;
       switch (item?.status) {
         case 'queued':
           return { label: 'Queued', icon: 'time-outline', busy: true };
@@ -49,7 +49,7 @@ export function useEpisodeActions(anime: Anime | null, notify?: (msg: string) =>
           return { label: 'Download', icon: 'download-outline', busy: false };
       }
     },
-    [supported, anime, get]
+    [supported, anime, get, prefs.downloadAudio]
   );
 
   const download = useCallback(
@@ -59,7 +59,7 @@ export function useEpisodeActions(anime: Anime | null, notify?: (msg: string) =>
         notify?.('Downloads work in the Android app');
         return;
       }
-      const item = get(anime.malId, episode);
+      const item = get(anime.malId, episode, prefs.downloadAudio);
       if (item) {
         if (item.status === 'done') {
           play(episode, true);
@@ -70,9 +70,13 @@ export function useEpisodeActions(anime: Anime | null, notify?: (msg: string) =>
           notify?.(`Paused episode ${episode}`);
           return;
         }
-        if (item.status === 'error') retry(item.id);
-        else resume(item.id);
-        notify?.(`Resuming episode ${episode}`);
+        if (item.status === 'error') {
+          retry(item.id);
+          notify?.(`Retrying episode ${episode}`);
+        } else {
+          resume(item.id);
+          notify?.(`Resuming episode ${episode}`);
+        }
         return;
       }
       const result = enqueue({
@@ -82,9 +86,13 @@ export function useEpisodeActions(anime: Anime | null, notify?: (msg: string) =>
         poster: anime.poster,
         type: prefs.downloadAudio,
       });
-      notify?.(result === 'queued' ? `Saving episode ${episode}` : `Episode ${episode} is already queued`);
+      notify?.(
+        result === 'queued'
+          ? `Episode ${episode} queued · ${prefs.downloadAudio.toUpperCase()}${backgroundDownloads ? ' · background' : ''}`
+          : `Episode ${episode} is already queued`
+      );
     },
-    [anime, supported, get, enqueue, pause, resume, retry, play, notify, prefs.downloadAudio]
+    [anime, supported, backgroundDownloads, get, enqueue, pause, resume, retry, play, notify, prefs.downloadAudio]
   );
 
   const isSaved = useCallback(

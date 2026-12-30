@@ -1,0 +1,34 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.tsuki.downloads.tsuki-downloads-mergeReleaseResources-17:/values-v23/values-v23.xml",
+            "map": [
+                {
+                    "source": "/Users/bhavyagoswmi/.gradle/caches/9.4.1/transforms/4143b06d36f423883dc1e66f05fd026c/transformed/work-runtime-2.10.4/res/values-v23/values-v23.xml",
+                    "from": {
+                        "startLines": "2,3",
+                        "startColumns": "4,4",
+                        "startOffsets": "55,121",
+                        "endColumns": "65,62",
+                        "endOffsets": "116,179"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "com.tsuki.downloads.tsuki-downloads-release-19:/values-v23/values-v23.xml",
+            "map": [
+                {
+                    "source": "/Users/bhavyagoswmi/.gradle/caches/9.4.1/transforms/4143b06d36f423883dc1e66f05fd026c/transformed/work-runtime-2.10.4/res/values-v23/values-v23.xml",
+                    "from": {
+                        "startLines": "2,3",
+                        "startColumns": "4,4",
+                        "startOffsets": "55,121",
+                        "endColumns": "65,62",
+                        "endOffsets": "116,179"
+                    }
+                }
+            ]
+        }
+    ]
+}

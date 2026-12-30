@@ -19,6 +19,9 @@ export function normalizeSeason(m: SeasonAnime, seasonYear: number): Anime | nul
   return {
     malId: m.idMal,
     title,
+    titleEnglish: m.title.english,
+    titleRomaji: m.title.romaji,
+    titleJapanese: m.title.native,
     poster: m.coverImage.extraLarge || m.coverImage.large,
     banner: m.bannerImage,
     score: m.averageScore,
@@ -27,7 +30,9 @@ export function normalizeSeason(m: SeasonAnime, seasonYear: number): Anime | nul
     format: m.format,
     status: m.status,
     synopsis: stripHtml(m.description),
-    seasonYear,
+    season: m.season,
+    seasonYear: m.seasonYear ?? seasonYear,
+    startYear: m.startDate?.year ?? undefined,
   };
 }
 

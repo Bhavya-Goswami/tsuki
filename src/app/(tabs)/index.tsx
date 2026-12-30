@@ -1,7 +1,7 @@
-import { Fragment, useCallback } from 'react';
+import { Fragment, useCallback, useRef, type ComponentRef } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
+import { useRouter, useScrollToTop } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Anime } from '../../api/types';
 import { useHomeFeed } from '../../hooks/useHomeFeed';
@@ -29,6 +29,8 @@ export default function HomeScreen() {
     scrollY.value = e.contentOffset.y;
   });
   const router = useRouter();
+  const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  useScrollToTop(scrollRef);
   const openDetail = useCallback((a: Anime) => {
     rememberAnime(a);
     router.push({ pathname: '/anime/[id]', params: { id: String(a.malId) } });
@@ -57,6 +59,7 @@ export default function HomeScreen() {
         <ErrorState onRetry={refetch} />
       ) : (
         <Animated.ScrollView
+          ref={scrollRef}
           onScroll={onScroll}
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}

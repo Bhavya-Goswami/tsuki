@@ -19,7 +19,12 @@ function fillGaps(a: Anime, b: Anime | null): Anime {
     format: a.format ?? b.format,
     status: a.status ?? b.status,
     synopsis: a.synopsis ?? b.synopsis,
+    titleEnglish: a.titleEnglish ?? b.titleEnglish,
+    titleRomaji: a.titleRomaji ?? b.titleRomaji,
+    titleJapanese: a.titleJapanese ?? b.titleJapanese,
+    season: a.season ?? b.season,
     seasonYear: a.seasonYear ?? b.seasonYear,
+    startYear: a.startYear ?? b.startYear,
   };
 }
 
@@ -31,9 +36,14 @@ const MAL_STATUS: Record<string, string> = {
 
 function fromInfo(info: AnimeInfo, malId: number): Anime {
   const year = info.premiered?.match(/(\d{4})\s*$/)?.[1];
+  const startYear = info.aired?.match(/\d{4}/)?.[0];
+  const season = info.season ?? info.premiered?.match(/^([A-Za-z]+)/)?.[1]?.toUpperCase();
   return {
     malId,
     title: info.titleEnglish || info.title || 'Unknown title',
+    titleEnglish: info.titleEnglish,
+    titleRomaji: info.title,
+    titleJapanese: info.titleJapanese,
     poster: info.poster,
     banner: info.cover,
     // MAL scores are 0–10; the app-wide convention is AniList's 0–100.
@@ -43,7 +53,9 @@ function fromInfo(info: AnimeInfo, malId: number): Anime {
     format: info.type,
     status: info.status ? (MAL_STATUS[info.status] ?? null) : null,
     synopsis: stripHtml(info.synopsis),
-    seasonYear: year ? Number(year) : undefined,
+    season: season ?? null,
+    seasonYear: info.seasonYear ?? (year ? Number(year) : undefined),
+    startYear: startYear ? Number(startYear) : undefined,
   };
 }
 

@@ -1,9 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useScrollToTop } from 'expo-router';
 import type { Anime } from '../../api/types';
 import { useMyList } from '../../store/mylist';
 import { rememberAnime } from '../../store/detailCache';
@@ -39,6 +39,7 @@ function ListRow({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={item.title}
+          android_ripple={{ color: colors.surfaceHi }}
           style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.85 }]}
           onPress={() => onPress(item)}
         >
@@ -94,6 +95,8 @@ export default function MyListScreen() {
   const { colors } = usePrefs();
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
+  const listRef = useRef<FlatList<Anime>>(null);
+  useScrollToTop(listRef);
   const openDetail = useCallback((a: Anime) => {
     rememberAnime(a);
     router.push({ pathname: '/anime/[id]', params: { id: String(a.malId) } });
@@ -123,6 +126,7 @@ export default function MyListScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={items}
           keyExtractor={(item) => String(item.malId)}
           showsVerticalScrollIndicator={false}
@@ -152,6 +156,7 @@ const makeStyles = (colors: Palette) => ({
   },
   countText: {
     fontFamily: font.semi,
+    fontVariant: ['tabular-nums' as const],
     fontSize: 12,
     color: colors.accentHi,
   },
@@ -198,6 +203,7 @@ const makeStyles = (colors: Palette) => ({
     gap: 10,
     backgroundColor: colors.surface,
     borderRadius: 16,
+    overflow: 'hidden' as const,
     borderWidth: 1,
     borderColor: colors.hairline,
     padding: 12,

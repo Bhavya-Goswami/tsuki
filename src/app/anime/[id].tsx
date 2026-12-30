@@ -23,24 +23,27 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { getSeason } from '../../api/anivault';
-import type { Anime, Recommendation } from '../../api/types';
+import type { Anime, Recommendation, SeriesEntry } from '../../api/types';
 import { useMyList } from '../../store/mylist';
 import { rememberAnime } from '../../store/detailCache';
 import { rememberAnimeMeta } from '../../store/animeMeta';
 import { useAnimeDetail } from '../../hooks/useAnimeDetail';
 import { useAnimeExtras } from '../../hooks/useAnimeExtras';
+import { useFranchise } from '../../hooks/useFranchise';
 import { normalizeSeason } from '../../hooks/useHomeFeed';
 import { font, gutter, type Palette } from '../../theme';
 import { usePrefs, useThemedStyles } from '../../store/prefs';
-import { formatFormat, formatScore } from '../../utils/text';
+import { formatFormat, formatScore, seasonLabel } from '../../utils/text';
 import { GlassButton } from '../../components/GlassButton';
 import { MoonMark } from '../../components/MoonMark';
 import { ScoreRing } from '../../components/ScoreRing';
 import { StatusChip } from '../../components/StatusChip';
 import { AnimeCard } from '../../components/AnimeCard';
+import { SeasonTimeline } from '../../components/SeasonTimeline';
 import { Shimmer, ShimmerGrid } from '../../components/Skeleton';
 import { ErrorState } from '../../components/ErrorState';
 import { EpisodeSelector } from '../../components/EpisodeSelector';
+import { BulkDownloadSheet } from '../../components/BulkDownloadSheet';
 import { useEpisodeActions } from '../../hooks/useEpisodeActions';
 import { useContinueEpisode } from '../../store/positions';
 import {
@@ -71,6 +74,7 @@ export default function AnimeDetailScreen() {
   const heroH = Math.min(Math.max(width * 0.66, 250), Math.min(380, winH * 0.44));
 
   const { anime, info, infoPending, isLoading, isError, refetch } = useAnimeDetail(malId);
+  const franchise = useFranchise(malId);
   const extras = useAnimeExtras(malId);
   const { has, toggle } = useMyList();
   const inList = anime ? has(anime.malId) : false;
@@ -132,6 +136,7 @@ export default function AnimeDetailScreen() {
   }, []);
 
   const { play, download, downloadState, isSaved } = useEpisodeActions(anime, showToast);
+  const [bulk, setBulk] = useState<{ from: number; to: number } | null>(null);
   const startEp = resume?.episode ?? 1;
   const startSaved = isSaved(startEp);
   const startLabel = resume ? `Continue EP ${resume.episode}` : 'Play EP 1';
@@ -189,6 +194,31 @@ export default function AnimeDetailScreen() {
     [router]
   );
 
+  const openSeriesEntry = useCallback(
+    (entry: SeriesEntry) => {
+      openDetail({
+        malId: entry.malId,
+        anilistId: entry.anilistId,
+        title: entry.title,
+        titleEnglish: entry.titleEnglish,
+        titleRomaji: entry.titleRomaji,
+        titleJapanese: entry.titleJapanese,
+        poster: entry.poster,
+        banner: null,
+        score: null,
+        genres: [],
+        episodes: entry.episodes,
+        format: entry.format,
+        status: entry.status,
+        synopsis: null,
+        season: entry.season,
+        seasonYear: entry.seasonYear,
+        startYear: entry.startDate?.year ?? undefined,
+      });
+    },
+    [openDetail]
+  );
+
   const openRecommendation = useCallback(
     (r: Recommendation) => {
       openDetail({
@@ -210,9 +240,14 @@ export default function AnimeDetailScreen() {
   const related = useRelated(anime);
 
   const meta = anime
-    ? [formatFormat(anime.format), anime.episodes ? `${anime.episodes} eps` : null, anime.seasonYear ? String(anime.seasonYear) : null]
-        .filter(Boolean)
-        .join('  ·  ')
+    ? [
+        formatFormat(anime.format),
+        anime.episodes ? `${anime.episodes} eps` : null,
+        anime.season && anime.seasonYear ? seasonLabel(anime.season, anime.seasonYear) : anime.seasonYear ?? anime.startYear,
+      ].filter(Boolean).join('  ·  ')
+    : '';
+  const alternateTitle = anime
+    ? [...new Set([anime.titleJapanese, anime.titleRomaji, anime.titleEnglish].filter((title): title is string => !!title && title !== anime.title))].join('  ·  ')
     : '';
 
   const people = extras.characters.filter((c) => c.name && c.image);
@@ -287,7 +322,8 @@ export default function AnimeDetailScreen() {
                   <StatusChip status={anime.status} />
                   {!!meta && <Text style={styles.metaText} numberOfLines={1}>{meta}</Text>}
                 </View>
-                <Text style={styles.title} numberOfLines={3}>{anime.title}</Text>
+                <Text style={styles.title} numberOfLines={4}>{anime.title}</Text>
+                {!!alternateTitle && <Text style={styles.alternateTitle} numberOfLines={2}>{alternateTitle}</Text>}
                 {anime.score ? (
                   <View style={styles.scoreRow}>
                     <ScoreRing score={anime.score} size={40} stroke={3.5} />
@@ -365,12 +401,28 @@ export default function AnimeDetailScreen() {
               <GlassButton icon="share-outline" label="Share" onPress={share} />
             </Animated.View>
 
-            <Section title="Episodes" kicker={totalEp ? `${totalEp} total` : 'Browse'} delay={150}>
+            {(franchise.isPending || franchise.entries.length > 1) && (
+              <Section
+                title="Series timeline"
+                kicker={franchise.isPending ? 'Finding seasons' : `${franchise.entries.length} entries`}
+                delay={140}
+                bleed
+              >
+                {franchise.isPending ? (
+                  <Shimmer style={styles.timelineSkeleton} borderRadius={17} />
+                ) : (
+                  <SeasonTimeline malId={malId} entries={franchise.entries} onOpen={openSeriesEntry} />
+                )}
+              </Section>
+            )}
+
+            <Section title="Episodes" kicker={totalEp ? `${totalEp} total` : 'Browse'} delay={170}>
               <EpisodeSelector
                 malId={malId}
                 total={totalEp}
                 onPlay={(ep) => play(ep, isSaved(ep))}
                 onDownload={download}
+                onBulk={(from, to) => setBulk({ from, to })}
                 downloadState={downloadState}
               />
             </Section>
@@ -504,6 +556,16 @@ export default function AnimeDetailScreen() {
           <GlassButton icon="share-outline" label="Share" onPress={share} />
         </View>
       </View>
+
+      {bulk && anime && (
+        <BulkDownloadSheet
+          anime={anime}
+          total={totalEp}
+          initial={bulk}
+          onClose={() => setBulk(null)}
+          notify={showToast}
+        />
+      )}
 
       {toast && (
         <Animated.View
@@ -729,6 +791,16 @@ const makeStyles = (colors: Palette) => ({
     lineHeight: 30,
     color: colors.text,
     letterSpacing: -0.4,
+  },
+  alternateTitle: {
+    fontFamily: font.regular,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: colors.textFaint,
+  },
+  timelineSkeleton: {
+    height: 142,
+    marginHorizontal: gutter,
   },
   scoreRow: {
     flexDirection: 'row' as const,

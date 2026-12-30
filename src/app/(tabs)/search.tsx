@@ -1,8 +1,19 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useScrollToTop } from 'expo-router';
 import { getSeason, searchAnime } from '../../api/anivault';
 import {
   ANILIST_GENRES,
@@ -33,6 +44,9 @@ function normalize(r: SearchResult): Anime {
     malId: r.malId ?? r.id,
     anilistId: r.id,
     title: r.title,
+    titleEnglish: r.titleEnglish,
+    titleRomaji: r.titleRomaji,
+    titleJapanese: r.titleNative,
     poster: r.coverImage,
     banner: null,
     score: null,
@@ -41,6 +55,9 @@ function normalize(r: SearchResult): Anime {
     format: r.format,
     status: r.status,
     synopsis: null,
+    season: r.season,
+    seasonYear: r.seasonYear,
+    startYear: r.startYear,
   };
 }
 
@@ -65,6 +82,64 @@ const YEAR_OPTIONS = Array.from({ length: 12 }, (_, i) => {
   return { value: String(year), label: String(year) };
 });
 const GENRE_OPTIONS = ANILIST_GENRES.map((g) => ({ value: g, label: g }));
+
+interface SearchFieldHandle {
+  setText: (text: string) => void;
+}
+
+/**
+ * Keystrokes stay inside this component; the screen only re-renders when the
+ * debounced query settles, so typing never re-renders the results grid.
+ */
+function SearchField({
+  colors,
+  onSearch,
+  ref,
+}: {
+  colors: Palette;
+  onSearch: (query: string) => void;
+  ref?: Ref<SearchFieldHandle>;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const [text, setText] = useState('');
+  const searchRef = useRef(onSearch);
+  useEffect(() => {
+    searchRef.current = onSearch;
+  }, [onSearch]);
+  useEffect(() => {
+    const timer = setTimeout(() => searchRef.current(text.trim()), 220);
+    return () => clearTimeout(timer);
+  }, [text]);
+  useImperativeHandle(ref, () => ({ setText }), []);
+
+  return (
+    <View style={styles.inputWrap}>
+      <Ionicons name="search" size={17} color={colors.textFaint} />
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder="Titles, e.g. Frieren"
+        placeholderTextColor={colors.textFaint}
+        style={styles.input}
+        autoCorrect={false}
+        autoCapitalize="none"
+        returnKeyType="search"
+        enterKeyHint="search"
+        selectionColor={colors.accent}
+        accessibilityLabel="Search anime titles"
+        onSubmitEditing={() => {
+          searchRef.current(text.trim());
+          Keyboard.dismiss();
+        }}
+      />
+      {!!text && (
+        <Pressable onPress={() => setText('')} accessibilityLabel="Clear search" hitSlop={10}>
+          <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
 
 function ChipRow({
   label,
@@ -93,6 +168,7 @@ function ChipRow({
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={`${label}: ${option.label}`}
+              hitSlop={8}
               onPress={() => {
                 haptic('select');
                 onPress(option.value);
@@ -115,13 +191,17 @@ export default function SearchScreen() {
   const router = useRouter();
   const contentW = Math.min(width, 560);
   const cardW = (contentW - gutter * 2 - 24) / 3;
-  const [text, setText] = useState('');
-  const deferred = useDeferredValue(text.trim());
+  const [queryText, setQueryText] = useState('');
+  const fieldRef = useRef<SearchFieldHandle>(null);
+  const idleRef = useRef<ScrollViewInstance>(null);
+  const gridRef = useRef<FlatList<Anime>>(null);
+  useScrollToTop(idleRef);
+  useScrollToTop(gridRef);
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_SEARCH_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const activeCount = activeFilterCount(filters);
   // Text needs two characters, but a filter-only browse is valid on its own.
-  const effective = useMemo<SearchFilters>(() => ({ ...filters, query: deferred }), [filters, deferred]);
+  const effective = useMemo<SearchFilters>(() => ({ ...filters, query: queryText }), [filters, queryText]);
   const searchable = canSearch(effective);
   const openDetail = useCallback((a: Anime) => {
     rememberAnime(a);
@@ -166,26 +246,7 @@ export default function SearchScreen() {
   return (
     <View style={styles.root}>
       <ScreenHeader title="Search" />
-      <View style={styles.inputWrap}>
-        <Ionicons name="search" size={17} color={colors.textFaint} />
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder="Titles, e.g. Frieren"
-          placeholderTextColor={colors.textFaint}
-          style={styles.input}
-          autoCorrect={false}
-          autoCapitalize="none"
-          returnKeyType="search"
-          selectionColor={colors.accent}
-          accessibilityLabel="Search anime titles"
-        />
-        {!!text && (
-          <Pressable onPress={() => setText('')} accessibilityLabel="Clear search" hitSlop={8}>
-            <Ionicons name="close-circle" size={18} color={colors.textFaint} />
-          </Pressable>
-        )}
-      </View>
+      <SearchField ref={fieldRef} colors={colors} onSearch={setQueryText} />
 
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortRow}>
@@ -197,6 +258,7 @@ export default function SearchScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 accessibilityLabel={`Sort by ${option.label}`}
+                hitSlop={8}
                 onPress={() => {
                   haptic('select');
                   setFilters((f) => ({ ...f, sort: option.value }));
@@ -216,6 +278,7 @@ export default function SearchScreen() {
           accessibilityRole="button"
           accessibilityLabel={activeCount > 0 ? `Filters, ${activeCount} applied` : 'Filters'}
           accessibilityState={{ expanded: showFilters }}
+          hitSlop={8}
           onPress={() => {
             haptic('light');
             setShowFilters((v) => !v);
@@ -277,6 +340,7 @@ export default function SearchScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Clear all filters"
+              hitSlop={8}
               onPress={() => {
                 haptic('light');
                 setFilters((f) => ({ ...DEFAULT_SEARCH_FILTERS, query: f.query }));
@@ -291,7 +355,13 @@ export default function SearchScreen() {
       )}
 
       {!searchable ? (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.idle}>
+        <ScrollView
+          ref={idleRef}
+          showsVerticalScrollIndicator={false}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.idle}
+        >
           <View style={styles.idleHero}>
             <MoonMark size={34} dim />
             <Text style={styles.centerTitle}>Find your next watch</Text>
@@ -308,8 +378,9 @@ export default function SearchScreen() {
                     key={t}
                     accessibilityRole="button"
                     accessibilityLabel={`Search for ${t}`}
+                    hitSlop={6}
                     style={({ pressed }) => [styles.pill, pressed && { opacity: 0.7 }]}
-                    onPress={() => setText(t)}
+                    onPress={() => fieldRef.current?.setText(t)}
                   >
                     <Ionicons name="trending-up" size={12} color={colors.accentHi} />
                     <Text style={styles.pillText} numberOfLines={1}>{t}</Text>
@@ -327,6 +398,7 @@ export default function SearchScreen() {
                     key={g}
                     accessibilityRole="button"
                     accessibilityLabel={`Browse ${g}`}
+                    hitSlop={6}
                     style={({ pressed }) => [styles.genrePill, pressed && { opacity: 0.7 }]}
                     onPress={() => router.push({ pathname: '/genre/[name]', params: { name: g } })}
                   >
@@ -360,8 +432,11 @@ export default function SearchScreen() {
         </View>
       ) : (
         <FlatList
+          ref={gridRef}
           data={results}
           numColumns={3}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => String(item.malId)}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.grid}

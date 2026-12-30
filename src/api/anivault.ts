@@ -7,6 +7,7 @@ import {
   fetchSearchFiltered,
   fetchSeason,
   fetchTopBanners,
+  getFranchise,
   getMedia,
   getMediaEpisodes,
   mapCharacters,
@@ -43,6 +44,10 @@ import type {
 
 export function getSeason(): Promise<SeasonResponse> {
   return fetchSeason();
+}
+
+export function getSeriesTimeline(malId: number) {
+  return getFranchise(malId);
 }
 
 export function getTopBanners(limit = 100): Promise<Record<string, string>> {

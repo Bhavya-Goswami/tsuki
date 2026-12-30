@@ -1,6 +1,6 @@
 export interface SeasonAnime {
   idMal: number | null;
-  title: { romaji: string | null; english: string | null };
+  title: { romaji: string | null; english: string | null; native: string | null };
   description: string | null;
   bannerImage: string | null;
   coverImage: { large: string | null; extraLarge: string | null };
@@ -9,6 +9,9 @@ export interface SeasonAnime {
   averageScore: number | null;
   format: string | null;
   status: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  startDate: { year: number | null; month: number | null; day: number | null } | null;
 }
 
 export interface SeasonResponse {
@@ -30,10 +33,16 @@ export interface SearchResult {
   id: number;
   malId: number | null;
   title: string;
+  titleEnglish: string | null;
+  titleRomaji: string | null;
+  titleNative: string | null;
   coverImage: string | null;
   episodes: number | null;
   status: string | null;
   format: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  startYear: number | null;
 }
 
 export interface SearchResponse {
@@ -54,6 +63,9 @@ export interface Anime {
   malId: number;
   anilistId?: number;
   title: string;
+  titleEnglish?: string | null;
+  titleRomaji?: string | null;
+  titleJapanese?: string | null;
   poster: string | null;
   banner: string | null;
   score: number | null;
@@ -62,7 +74,25 @@ export interface Anime {
   format: string | null;
   status: string | null;
   synopsis: string | null;
-  seasonYear?: number;
+  season?: string | null;
+  seasonYear?: number | null;
+  startYear?: number | null;
+}
+
+export interface SeriesEntry {
+  malId: number;
+  anilistId: number;
+  title: string;
+  titleEnglish: string | null;
+  titleRomaji: string | null;
+  titleJapanese: string | null;
+  poster: string | null;
+  episodes: number | null;
+  format: string | null;
+  status: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  startDate: { year: number | null; month: number | null; day: number | null } | null;
 }
 
 /** Combined MAL/AniList metadata from `/api/anime?malId=`. Score is MAL 0–10. */
@@ -77,6 +107,8 @@ export interface AnimeInfo {
   status: string | null;
   aired: string | null;
   premiered: string | null;
+  season: string | null;
+  seasonYear: number | null;
   duration: string | null;
   rating: string | null;
   score: number | null;

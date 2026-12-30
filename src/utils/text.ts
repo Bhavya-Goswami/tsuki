@@ -59,3 +59,10 @@ export function seasonLabel(season: string, year: number): string {
   const s = season.charAt(0) + season.slice(1).toLowerCase();
   return `${s} ${year}`;
 }
+
+export function titleEdition(title: string): string | null {
+  const season = title.match(/\bseason\s*(\d+)\b/i)?.[1] ?? title.match(/\b(\d+)(?:st|nd|rd|th)\s+season\b/i)?.[1];
+  if (season) return `Season ${season}`;
+  const part = title.match(/\bpart\s*(\d+)\b/i)?.[1] ?? title.match(/\b(\d+)(?:st|nd|rd|th)\s+part\b/i)?.[1];
+  return part ? `Part ${part}` : null;
+}

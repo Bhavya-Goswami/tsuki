@@ -16,6 +16,7 @@ import type { MalEpisode } from '../api/types';
 import { useWatched } from '../store/watched';
 import { font, type Palette } from '../theme';
 import { usePrefs, useThemedStyles } from '../store/prefs';
+import { LangToggle } from './LangToggle';
 import { Shimmer, ShimmerGrid } from './Skeleton';
 
 const PAGE_SIZE = 100;
@@ -27,13 +28,14 @@ interface Props {
   total: number | null;
   onPlay?: (episode: number) => void;
   onDownload?: (episode: number) => void;
+  onBulk?: (from: number, to: number) => void;
   downloadState?: (episode: number) => { label: string; icon: keyof typeof Ionicons.glyphMap; busy: boolean } | null;
 }
 
 type Episode = MalEpisode & { num: number };
 
-export function EpisodeSelector({ malId, total, onPlay, onDownload, downloadState }: Props) {
-  const { colors, prefs } = usePrefs();
+export function EpisodeSelector({ malId, total, onPlay, onDownload, onBulk, downloadState }: Props) {
+  const { colors, prefs, set } = usePrefs();
   const styles = useThemedStyles(makeStyles);
   const [page, setPage] = useState(1);
   const [picked, setPicked] = useState<number | null>(null);
@@ -168,6 +170,7 @@ export function EpisodeSelector({ malId, total, onPlay, onDownload, downloadStat
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Continue with episode ${upNext.num}`}
+            hitSlop={6}
             style={({ pressed }) => [styles.nextChip, pressed && { opacity: 0.75 }]}
             onPress={() => setPicked(upNext.num)}
           >
@@ -207,10 +210,28 @@ export function EpisodeSelector({ malId, total, onPlay, onDownload, downloadStat
         <Animated.View style={[styles.progressFill, barStyle]} />
       </View>
 
+      <View style={styles.dlToolbar}>
+        <LangToggle compact value={prefs.downloadAudio} onChange={(v) => set('downloadAudio', v)} />
+        <View style={styles.toolbarSpacer} />
+        {!!onBulk && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bulk download episodes"
+            hitSlop={8}
+            style={({ pressed }) => [styles.bulkChip, pressed && { opacity: 0.75 }]}
+            onPress={() => onBulk(rangeStart, rangeEnd)}
+          >
+            <Ionicons name="download-outline" size={12} color={colors.accentHi} />
+            <Text style={styles.bulkChipText}>Bulk download</Text>
+          </Pressable>
+        )}
+      </View>
+
       <View style={styles.pagerRow}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Previous episode range"
+          hitSlop={8}
           disabled={page <= 1}
           style={({ pressed }) => [styles.pagerBtn, page <= 1 && styles.pagerBtnOff, pressed && { opacity: 0.6 }]}
           onPress={() => setPage((p) => Math.max(1, p - 1))}
@@ -220,6 +241,7 @@ export function EpisodeSelector({ malId, total, onPlay, onDownload, downloadStat
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Toggle episode range map"
+          hitSlop={6}
           style={({ pressed }) => [styles.rangeBtn, pressed && { opacity: 0.75 }]}
           onPress={() => setRangesOpen((v) => !v)}
         >
@@ -231,6 +253,7 @@ export function EpisodeSelector({ malId, total, onPlay, onDownload, downloadStat
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Next episode range"
+          hitSlop={8}
           disabled={page >= pages}
           style={({ pressed }) => [styles.pagerBtn, page >= pages && styles.pagerBtnOff, pressed && { opacity: 0.6 }]}
           onPress={() => setPage((p) => Math.min(pages, p + 1))}
@@ -405,13 +428,15 @@ const EpisodeTile = memo(function EpisodeTile({
   active: boolean;
   onSelect: (num: number) => void;
 }) {
+  const { colors } = usePrefs();
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.tileSlot}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Select episode ${num}${title ? `: ${title}` : ''}`}
-        hitSlop={3}
+        hitSlop={4}
+        android_ripple={{ color: colors.hairline }}
         style={({ pressed }) => [styles.tile, watched && styles.tileWatched, active && styles.tileActive, pressed && { opacity: 0.7 }]}
         onPress={() => onSelect(num)}
       >
@@ -430,6 +455,7 @@ function SelectorSkeleton({ rows }: { rows: number }) {
     <View style={styles.deck}>
       <Shimmer style={styles.skelHead} borderRadius={10} />
       <Shimmer style={styles.skelBar} borderRadius={3} />
+      <Shimmer style={styles.skelToolbar} borderRadius={10} />
       <Shimmer style={styles.skelPager} borderRadius={12} />
       <ShimmerGrid count={rows * COLS} columns={COLS} gap={5} />
       <Shimmer style={styles.skelPanel} borderRadius={16} />
@@ -473,11 +499,13 @@ const makeStyles = (colors: Palette) => ({
     flex: 1,
   },
   countBig: {
+    fontVariant: ['tabular-nums' as const],
     fontFamily: font.displayBold,
     fontSize: 20,
     color: colors.text,
   },
   countSub: {
+    fontVariant: ['tabular-nums' as const],
     fontFamily: font.medium,
     fontSize: 10.5,
     color: colors.textFaint,
@@ -541,6 +569,32 @@ const makeStyles = (colors: Palette) => ({
     borderRadius: 2,
     backgroundColor: colors.success,
   },
+  dlToolbar: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    height: 30,
+  },
+  toolbarSpacer: {
+    flex: 1,
+  },
+  bulkChip: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    paddingHorizontal: 11,
+    height: 28,
+    borderRadius: 999,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+  },
+  bulkChipText: {
+    fontFamily: font.semi,
+    fontSize: 10.5,
+    color: colors.accentHi,
+    letterSpacing: 0.2,
+  },
   pagerRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
@@ -571,6 +625,7 @@ const makeStyles = (colors: Palette) => ({
     borderColor: colors.violetBorder,
   },
   rangeBtnText: {
+    fontVariant: ['tabular-nums' as const],
     fontFamily: font.semi,
     fontSize: 11,
     color: colors.violet,
@@ -642,6 +697,7 @@ const makeStyles = (colors: Palette) => ({
   tile: {
     aspectRatio: 1,
     borderRadius: 10,
+    overflow: 'hidden' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     backgroundColor: colors.surfaceHi,
@@ -656,6 +712,7 @@ const makeStyles = (colors: Palette) => ({
     borderColor: colors.accentHi,
   },
   tileNum: {
+    fontVariant: ['tabular-nums' as const],
     fontFamily: font.semi,
     fontSize: 11,
     color: colors.textDim,
@@ -895,6 +952,9 @@ const makeStyles = (colors: Palette) => ({
   },
   skelBar: {
     height: 4,
+  },
+  skelToolbar: {
+    height: 30,
   },
   skelPager: {
     height: 32,

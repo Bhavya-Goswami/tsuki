@@ -8,6 +8,7 @@ import { ApiError, fetchText } from '../../../api/http';
 import { CDN_HEADERS, dropResolvedStream, listVariants, resolveStream, type StreamType } from '../../../api/playback';
 import { getCachedAnime } from '../../../store/detailCache';
 import { useDownloads } from '../../../store/downloads';
+import { ensureLocalPlaylist } from '../../../downloads/localHls';
 import { useWatched } from '../../../store/watched';
 import { clearPosition, flushPositions, resumeAt, savePosition } from '../../../store/positions';
 import { usePrefs } from '../../../store/prefs';
@@ -18,6 +19,7 @@ const AUTO = 'auto';
 
 export default function WatchScreen() {
   const { prefs } = usePrefs();
+  const downloads = useDownloads();
   const params = useLocalSearchParams<{ malId: string; ep: string; type?: string; offline?: string }>();
   const malId = Number(Array.isArray(params.malId) ? params.malId[0] : params.malId);
   const episode = Number(Array.isArray(params.ep) ? params.ep[0] : params.ep);
@@ -35,12 +37,17 @@ export default function WatchScreen() {
 
   if (!Number.isFinite(malId) || !Number.isFinite(episode)) return <View style={styles.root} />;
 
+  // An offline file has one baked-in audio track — play the saved language, not the default.
+  const saved = params.offline === '1' ? downloads.get(malId, episode) : null;
+  const initialType =
+    saved?.type ?? (params.type === 'dub' || params.type === 'sub' ? params.type : prefs.defaultAudio);
+
   return (
     <WatchSession
       key={`${malId}:${episode}`}
       malId={malId}
       episode={episode}
-      initialType={params.type === 'dub' || params.type === 'sub' ? params.type : prefs.defaultAudio}
+      initialType={initialType}
       wantOffline={params.offline === '1'}
     />
   );
@@ -70,7 +77,10 @@ function WatchSession({
   const playheadRef = useRef(startAt);
 
   const cached = getCachedAnime(malId);
+  // Any-language saved file keeps offline playback stable across SUB/DUB toggles;
+  // the current language's item drives the download button state.
   const offlineItem = downloads.get(malId, episode);
+  const typeItem = downloads.get(malId, episode, type);
   const offline = wantOffline && offlineItem?.status === 'done' && !!offlineItem.file;
 
   const infoQuery = useQuery({
@@ -151,7 +161,22 @@ function WatchSession({
     return variants.reduce((best, v) => (v.height > best.height ? v : best)).url;
   }, [variantQuery.data, prefs.qualityCap]);
 
-  const uri = offline ? (offlineItem?.file ?? null) : quality === AUTO ? (cappedAuto ?? masterUrl) : quality;
+  const offlineFile = offline ? (offlineItem?.file ?? null) : null;
+  const [offlinePlaylist, setOfflinePlaylist] = useState<{ file: string; uri: string } | null>(null);
+  useEffect(() => {
+    if (!offlineFile) return;
+    let live = true;
+    const settle = (uri: string) => {
+      if (live) setOfflinePlaylist({ file: offlineFile, uri });
+    };
+    ensureLocalPlaylist(offlineFile).then(settle, () => settle(offlineFile));
+    return () => {
+      live = false;
+    };
+  }, [offlineFile]);
+  const offlineUri = offlineFile && offlinePlaylist?.file === offlineFile ? offlinePlaylist.uri : null;
+
+  const uri = offline ? offlineUri : quality === AUTO ? (cappedAuto ?? masterUrl) : quality;
 
   // Swapping renditions reloads the source; startAt carries the playhead across.
   const onQuality = useCallback((id: string) => {
@@ -174,9 +199,18 @@ function WatchSession({
   const goEpisode = useCallback(
     (next: number) => {
       flushPositions();
-      router.replace({ pathname: '/watch/[malId]/[ep]', params: { malId: String(malId), ep: String(next), type } });
+      const nextSaved = downloads.get(malId, next);
+      router.replace({
+        pathname: '/watch/[malId]/[ep]',
+        params: {
+          malId: String(malId),
+          ep: String(next),
+          type,
+          offline: nextSaved?.status === 'done' ? '1' : '0',
+        },
+      });
     },
-    [malId, router, type]
+    [downloads, malId, router, type]
   );
 
   const onEnded = useCallback(() => {
@@ -198,13 +232,13 @@ function WatchSession({
 
   const downloadLabel = !downloads.supported
     ? 'Downloads need the Android app'
-    : offlineItem?.status === 'done'
+    : typeItem?.status === 'done'
       ? 'Saved offline'
-      : offlineItem?.status === 'running'
+      : typeItem?.status === 'running'
         ? 'Downloading…'
-        : offlineItem?.status === 'queued'
+        : typeItem?.status === 'queued'
           ? 'In queue'
-          : offlineItem?.status === 'paused'
+          : typeItem?.status === 'paused'
             ? 'Download paused'
             : 'Download episode';
 
@@ -249,7 +283,7 @@ function WatchSession({
       onRetry,
       onDownload,
       downloadLabel,
-      downloadBusy: offlineItem?.status === 'running' || offlineItem?.status === 'queued',
+      downloadBusy: typeItem?.status === 'running' || typeItem?.status === 'queued',
       startAt,
       onProgress,
       onEnded,
@@ -257,7 +291,7 @@ function WatchSession({
     [
       malId, episode, animeTitle, metaQuery.data, poster, type, offline, streamQuery.data, subsQuery.data,
       qualities, quality, startAt, onQuality, hasNext, goEpisode, onBack, onRetry, onDownload, downloadLabel,
-      offlineItem?.status, onProgress, onEnded,
+      typeItem?.status, onProgress, onEnded,
     ]
   );
 

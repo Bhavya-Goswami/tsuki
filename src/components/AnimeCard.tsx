@@ -7,7 +7,7 @@ import type { Anime } from '../api/types';
 import { font, radius, type Palette } from '../theme';
 import { usePrefs, useThemedStyles } from '../store/prefs';
 import { haptic } from '../utils/haptics';
-import { formatFormat, formatScore } from '../utils/text';
+import { formatFormat, formatScore, titleEdition } from '../utils/text';
 import { MoonMark } from './MoonMark';
 import { StatusChip } from './StatusChip';
 
@@ -26,9 +26,12 @@ export const AnimeCard = memo(function AnimeCard({ item, width = 124, onPress, s
   const scale = useSharedValue(1);
   const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const score = formatScore(item.score);
-  const meta = [formatFormat(item.format), item.episodes ? `${item.episodes} eps` : null]
-    .filter(Boolean)
-    .join(' · ');
+  const meta = [
+    titleEdition(item.title),
+    formatFormat(item.format),
+    item.seasonYear ?? item.startYear,
+    item.episodes ? `${item.episodes} eps` : null,
+  ].filter(Boolean).join(' · ');
   const handlePress = useCallback(() => {
     haptic('select');
     onPress(item);
@@ -43,7 +46,7 @@ export const AnimeCard = memo(function AnimeCard({ item, width = 124, onPress, s
   return (
     <AnimatedPressable
       accessibilityRole="button"
-      accessibilityLabel={item.title}
+      accessibilityLabel={meta ? `${item.title}. ${meta}` : item.title}
       onPress={handlePress}
       onPressIn={pressIn}
       onPressOut={pressOut}
@@ -75,7 +78,7 @@ export const AnimeCard = memo(function AnimeCard({ item, width = 124, onPress, s
         )}
         <View style={styles.coverBorder} pointerEvents="none" />
       </View>
-      <Text style={styles.title} numberOfLines={1}>
+      <Text style={styles.title} numberOfLines={3}>
         {item.title}
       </Text>
       {!!meta && (
@@ -135,6 +138,7 @@ const makeStyles = (colors: Palette) => ({
     marginTop: 8,
     fontFamily: font.medium,
     fontSize: 12.5,
+    lineHeight: 16.5,
     color: colors.textDim,
     letterSpacing: 0.1,
   },

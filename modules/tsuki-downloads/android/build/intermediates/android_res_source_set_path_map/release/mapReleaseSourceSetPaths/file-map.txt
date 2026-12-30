@@ -1,0 +1,9 @@
+com.tsuki.downloads.tsuki-downloads-pngs-0 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/build/generated/res/pngs/release
+com.tsuki.downloads.tsuki-downloads-updated_navigation_xml-1 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/build/generated/updated_navigation_xml/release
+com.tsuki.downloads.tsuki-downloads-mergeReleaseResources-2 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+com.tsuki.downloads.tsuki-downloads-mergeReleaseResources-3 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+com.tsuki.downloads.tsuki-downloads-release-4 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/build/intermediates/merged_res/release/mergeReleaseResources
+com.tsuki.downloads.tsuki-downloads-release-5 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/build/intermediates/packaged_res/release/packageReleaseResources
+com.tsuki.downloads.tsuki-downloads-main-6 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/src/main/res
+com.tsuki.downloads.tsuki-downloads-release-7 /Users/bhavyagoswmi/Downloads/coding/tests/tsuki/modules/tsuki-downloads/android/src/release/res
+gradleHome-0 /Users/bhavyagoswmi/.gradle

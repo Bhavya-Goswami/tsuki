@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { useRouter, useScrollToTop } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -278,6 +278,8 @@ export default function SettingsScreen() {
   const myList = useMyList();
   const watched = useWatched();
   const styles = useThemedStyles(makeStyles);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scrollRef);
 
   const health = useQuery({
     queryKey: ['health'],
@@ -303,7 +305,7 @@ export default function SettingsScreen() {
   return (
     <View style={styles.root}>
       <ScreenHeader title="Settings" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open Theme Studio"
@@ -465,7 +467,7 @@ export default function SettingsScreen() {
         <Section icon="download" title="Downloads" tint={colors.success}>
           <ChoiceRow
             label="Saved episode audio"
-            sub="Audio track used when saving episodes"
+            sub="Default for new downloads — switch anytime in the episode list"
             options={[
               { value: 'sub', label: 'Sub' },
               { value: 'dub', label: 'Dub' },

@@ -14,6 +14,7 @@ import type {
   Recommendation,
   SearchResult,
   SeasonAnime,
+  SeriesEntry,
 } from './types';
 import { stripHtml } from '../utils/text';
 
@@ -53,7 +54,7 @@ export function currentSeason(): { season: string; seasonYear: number } {
 
 const CARD_FIELDS = `
   idMal
-  title { romaji english }
+  title { romaji english native }
   description(asHtml: true)
   bannerImage
   coverImage { large extraLarge }
@@ -62,11 +63,14 @@ const CARD_FIELDS = `
   averageScore
   format
   status
+  season
+  seasonYear
+  startDate { year month day }
 `;
 
 interface RawCard {
   idMal: number | null;
-  title: { romaji: string | null; english: string | null };
+  title: { romaji: string | null; english: string | null; native: string | null };
   description: string | null;
   bannerImage: string | null;
   coverImage: { large: string | null; extraLarge: string | null };
@@ -75,6 +79,9 @@ interface RawCard {
   averageScore: number | null;
   format: string | null;
   status: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  startDate: { year: number | null; month: number | null; day: number | null } | null;
 }
 
 export async function fetchSeason(): Promise<{ season: string; seasonYear: number; media: SeasonAnime[] }> {
@@ -124,17 +131,22 @@ export async function fetchSearchFiltered(filters: SearchFilters): Promise<Searc
     .map((m) => ({
       id: m.id,
       malId: m.idMal,
-      title: m.title.english || m.title.romaji || 'Unknown title',
+      title: m.title.english || m.title.romaji || m.title.native || 'Unknown title',
+      titleEnglish: m.title.english,
+      titleRomaji: m.title.romaji,
+      titleNative: m.title.native,
       coverImage: m.coverImage.extraLarge || m.coverImage.large,
       episodes: m.episodes,
       status: m.status,
       format: m.format,
+      season: m.season,
+      seasonYear: m.seasonYear,
+      startYear: m.startDate?.year ?? null,
     }));
 }
 
 interface RawMedia extends RawCard {
   id: number;
-  title: { romaji: string | null; english: string | null; native: string | null };
   duration: number | null;
   meanScore: number | null;
   popularity: number | null;
@@ -155,6 +167,12 @@ interface RawMedia extends RawCard {
     nodes: { rating: number | null; mediaRecommendation: { idMal: number | null; title: { romaji: string | null; english: string | null }; coverImage: { large: string | null } } | null }[];
   };
   externalLinks: { site: string; url: string }[];
+  relations: {
+    edges: {
+      relationType: string;
+      node: { id: number; idMal: number | null; type: string } | null;
+    }[];
+  };
 }
 
 const MEDIA_QUERY = `query Media($idMal: Int) {
@@ -171,6 +189,7 @@ const MEDIA_QUERY = `query Media($idMal: Int) {
     endDate { year month day }
     studios(isMain: true) { nodes { name } }
     rankings { rank type year season }
+    relations { edges { relationType node { id idMal type } } }
     characters(page: 1, perPage: 25, sort: [ROLE, FAVOURITES_DESC]) {
       edges {
         role
@@ -196,6 +215,110 @@ export function getMedia(malId: number): Promise<RawMedia> {
   });
   promise.catch(() => mediaCache.delete(malId));
   mediaCache.set(malId, { at: Date.now(), promise });
+  return promise;
+}
+
+interface RawTimelineMedia {
+  id: number;
+  idMal: number | null;
+  title: { romaji: string | null; english: string | null; native: string | null };
+  coverImage: { large: string | null; extraLarge: string | null };
+  episodes: number | null;
+  format: string | null;
+  status: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  startDate: { year: number | null; month: number | null; day: number | null } | null;
+  relations: RawMedia['relations'];
+}
+
+const TIMELINE_FIELDS = `
+  id
+  idMal
+  title { romaji english native }
+  coverImage { large extraLarge }
+  episodes
+  format
+  status
+  season
+  seasonYear
+  startDate { year month day }
+`;
+
+const TIMELINE_QUERY = `query Timeline($idMal: Int) {
+  Media(idMal: $idMal, type: ANIME) {
+    ${TIMELINE_FIELDS}
+    relations { edges { relationType node { id idMal type } } }
+  }
+}`;
+
+const SEASON_ORDER: Record<string, number> = { WINTER: 1, SPRING: 2, SUMMER: 3, FALL: 4 };
+
+function chronology(m: RawTimelineMedia): number {
+  if (m.startDate?.year) {
+    return m.startDate.year * 10000 + (m.startDate.month ?? 0) * 100 + (m.startDate.day ?? 0);
+  }
+  if (m.seasonYear) return m.seasonYear * 10000 + (SEASON_ORDER[m.season ?? ''] ?? 0) * 100;
+  return Number.MAX_SAFE_INTEGER - m.id;
+}
+
+function seriesEntry(m: RawTimelineMedia): SeriesEntry {
+  return {
+    malId: m.idMal as number,
+    anilistId: m.id,
+    title: m.title.english || m.title.romaji || m.title.native || 'Unknown title',
+    titleEnglish: m.title.english,
+    titleRomaji: m.title.romaji,
+    titleJapanese: m.title.native,
+    poster: m.coverImage.extraLarge || m.coverImage.large,
+    episodes: m.episodes,
+    format: m.format,
+    status: m.status,
+    season: m.season,
+    seasonYear: m.seasonYear,
+    startDate: m.startDate,
+  };
+}
+
+function relatedIds(m: RawTimelineMedia): number[] {
+  return [...new Set((m.relations?.edges ?? [])
+    .filter((edge) => edge.relationType === 'PREQUEL' || edge.relationType === 'SEQUEL')
+    .map((edge) => edge.node)
+    .filter((node): node is NonNullable<typeof node> => !!node?.idMal && node.type === 'ANIME')
+    .map((node) => node.idMal as number))];
+}
+
+async function getTimelineMedia(malId: number): Promise<RawTimelineMedia | null> {
+  const data = await gql<{ Media: RawTimelineMedia | null }>(TIMELINE_QUERY, { idMal: malId });
+  return data.Media;
+}
+
+const franchiseCache = new Map<number, { at: number; promise: Promise<SeriesEntry[]> }>();
+
+/** Main anime entries connected only by direct prequel/sequel relations, oldest first. */
+export function getFranchise(malId: number): Promise<SeriesEntry[]> {
+  const hit = franchiseCache.get(malId);
+  if (hit && Date.now() - hit.at < 6 * 60 * 60 * 1000) return hit.promise;
+  const promise = (async () => {
+    const root = await getMedia(malId);
+    const found = new Map<number, RawTimelineMedia>([[malId, root]]);
+    let frontier = relatedIds(root).filter((id) => !found.has(id));
+    while (frontier.length && found.size < 32) {
+      const batch = frontier.splice(0, Math.min(4, 32 - found.size));
+      const rows = await Promise.all(batch.map((id) => getTimelineMedia(id).catch(() => null)));
+      for (const row of rows) {
+        if (!row?.idMal || found.has(row.idMal)) continue;
+        found.set(row.idMal, row);
+        frontier.push(...relatedIds(row).filter((id) => !found.has(id) && !frontier.includes(id)));
+      }
+    }
+    return [...found.values()]
+      .filter((m) => m.format !== 'SPECIAL' && m.format !== 'MUSIC')
+      .sort((a, b) => chronology(a) - chronology(b))
+      .map(seriesEntry);
+  })();
+  promise.catch(() => franchiseCache.delete(malId));
+  franchiseCache.set(malId, { at: Date.now(), promise });
   return promise;
 }
 
@@ -284,6 +407,8 @@ export function mapInfo(m: RawMedia): AnimeInfo {
     status: m.status ? (MAL_STATUS[m.status] ?? null) : null,
     aired,
     premiered: seasonName && m.seasonYear ? `${seasonName} ${m.seasonYear}` : null,
+    season: m.season,
+    seasonYear: m.seasonYear,
     duration: m.duration ? `${m.duration} min. per ep.` : null,
     rating: null,
     score: m.meanScore ? m.meanScore / 10 : null,
