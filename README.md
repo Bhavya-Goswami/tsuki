@@ -16,6 +16,26 @@ offline viewing, and track what you've watched.
 - **My list** — local tracking with React Query cache and AsyncStorage prefs.
 - **Themes** — light/dark app-wide.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="shots/home.jpg" width="220" alt="Home screen with hero carousel and continue watching"><br><sub>Home</sub></td>
+    <td align="center"><img src="shots/browse.jpg" width="220" alt="Browse by genre"><br><sub>Browse</sub></td>
+    <td align="center"><img src="shots/search.jpg" width="220" alt="Search"><br><sub>Search</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="shots/my-list.jpg" width="220" alt="My List"><br><sub>My List</sub></td>
+    <td align="center"><img src="shots/downloads.jpg" width="220" alt="Downloads queue and offline episodes"><br><sub>Downloads</sub></td>
+    <td align="center"><img src="shots/settings.jpg" width="220" alt="Settings"><br><sub>Settings</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="shots/theme-studio.jpg" width="220" alt="Theme Studio"><br><sub>Theme Studio</sub></td>
+    <td align="center"><img src="shots/title-detail.jpg" width="220" alt="Anime title detail with series timeline"><br><sub>Title detail</sub></td>
+    <td align="center"><img src="shots/where-to-watch.jpg" width="220" alt="Where to Watch external links"><br><sub>Where to Watch</sub></td>
+  </tr>
+</table>
+
 ## Stack
 
 Expo SDK 58 · React Native · expo-router · TypeScript · TanStack Query ·
